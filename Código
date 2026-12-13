@@ -1,16 +1,20 @@
 #include <stdio.h>
+#include <stdlib.h>
 
-#define MAX_RESISTORES 10
+#define CAPACIDADE_INICIAL 4
 #define LIMITE_KOHM 10.0f
 
 typedef struct {
-    float valor; /* em kΩ */
+    float valor; 
 } Resistor;
 
 typedef struct {
-    Resistor itens[MAX_RESISTORES];
+    Resistor *itens;
     int quantidade;
+    int capacidade;
 } Sistema;
+
+
 
 
 static void limpar_buffer(void) {
@@ -35,9 +39,76 @@ static int ler_float(float *destino) {
 }
 
 
-static void inicializar(Sistema *s) {
+
+static int sistema_criar(Sistema *s) {
+    s->itens = malloc(CAPACIDADE_INICIAL * sizeof(Resistor));
+    if (s->itens == NULL) {
+        s->quantidade = 0;
+        s->capacidade = 0;
+        return 0;
+    }
     s->quantidade = 0;
+    s->capacidade = CAPACIDADE_INICIAL;
+    return 1;
 }
+
+static void sistema_destruir(Sistema *s) {
+    free(s->itens);
+    s->itens = NULL;
+    s->quantidade = 0;
+    s->capacidade = 0;
+}
+
+static int sistema_expandir(Sistema *s) {
+    int nova_cap = s->capacidade * 2;
+    Resistor *novo = realloc(s->itens, nova_cap * sizeof(Resistor));
+    if (novo == NULL) {
+        return 0; /* o vetor antigo continua valido */
+    }
+    s->itens = novo;
+    s->capacidade = nova_cap;
+    return 1;
+}
+
+static int sistema_inserir(Sistema *s, float valor) {
+    if (s->quantidade == s->capacidade && !sistema_expandir(s)) {
+        return 0;
+    }
+    s->itens[s->quantidade].valor = valor;
+    s->quantidade++;
+    return 1;
+}
+
+static int sistema_buscar(const Sistema *s, float valor) {
+    for (int i = 0; i < s->quantidade; i++) {
+        if (s->itens[i].valor == valor) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int sistema_alterar(Sistema *s, int indice, float valor) {
+    if (indice < 0 || indice >= s->quantidade) {
+        return 0;
+    }
+    s->itens[indice].valor = valor;
+    return 1;
+}
+
+static int sistema_remover(Sistema *s, int indice) {
+    if (indice < 0 || indice >= s->quantidade) {
+        return 0;
+    }
+    for (int i = indice; i < s->quantidade - 1; i++) {
+        s->itens[i] = s->itens[i + 1];
+    }
+    s->quantidade--;
+    return 1;
+}
+
+
+
 
 static int valor_valido(const float *valor) {
     if (*valor > LIMITE_KOHM) {
@@ -60,16 +131,6 @@ static void listar(const Sistema *s) {
         printf("%.1f kΩ ", s->itens[i].valor);
     }
 }
-
-static int buscar_posicao(const Sistema *s, float valor) {
-    for (int i = 0; i < s->quantidade; i++) {
-        if (s->itens[i].valor == valor) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 
 static void calcular_cores(const Resistor *r, int *cor1, int *cor2, int *mult) {
     int ohms = (int)(r->valor * 1000.0f + 0.5f);
@@ -124,21 +185,15 @@ static void mostrar_cores(const Resistor *r) {
 /* ---------- Opcoes do menu ---------- */
 
 static void opcao_adicionar(Sistema *s) {
-    int livres = MAX_RESISTORES - s->quantidade;
     int qtd;
 
-    if (livres <= 0) {
-        printf("\nERRO: O sistema ja atingiu o limite maximo de %d resistores!\n", MAX_RESISTORES);
-        return;
-    }
-
-    printf("\nQuantos resistores deseja adicionar agora? (Espacos livres: %d): ", livres);
+    printf("\nQuantos resistores deseja adicionar agora? ");
     if (!ler_int(&qtd)) {
         printf("\nERRO: Entrada invalida! Use apenas numeros.\n");
         return;
     }
-    if (qtd <= 0 || qtd > livres) {
-        printf("\nERRO: Quantidade invalida! Voce pode adicionar entre 1 e %d resistores.\n", livres);
+    if (qtd <= 0) {
+        printf("\nERRO: Quantidade invalida! Digite um numero maior que zero.\n");
         return;
     }
 
@@ -154,9 +209,10 @@ static void opcao_adicionar(Sistema *s) {
         if (!valor_valido(&valor)) {
             continue;
         }
-
-        s->itens[s->quantidade].valor = valor;
-        s->quantidade++;
+        if (!sistema_inserir(s, valor)) {
+            printf("\nERRO: Memoria insuficiente! Nao foi possivel adicionar mais resistores.\n");
+            break;
+        }
         adicionados++;
     }
 
@@ -174,7 +230,7 @@ static void opcao_buscar(const Sistema *s) {
         return;
     }
 
-    int pos = buscar_posicao(s, alvo);
+    int pos = sistema_buscar(s, alvo);
     if (pos < 0) {
         printf("\nNao ha esse resistor no sistema!");
         return;
@@ -214,12 +270,10 @@ static void opcao_mudar(Sistema *s) {
         printf("\nERRO: Entrada invalida! Operacao cancelada.\n");
         return;
     }
-    if (indice < 0 || indice >= s->quantidade) {
+    if (!sistema_alterar(s, indice, novo)) {
         printf("\nIndice invalido!\n");
         return;
     }
-
-    s->itens[indice].valor = novo;
 
     printf("Os novos valores dos resistores sao: ");
     listar(s);
@@ -238,15 +292,10 @@ static void opcao_deletar(Sistema *s) {
         printf("\nERRO: Entrada invalida! Operacao cancelada.\n");
         return;
     }
-    if (indice < 0 || indice >= s->quantidade) {
+    if (!sistema_remover(s, indice)) {
         printf("\nIndice invalido!\n");
         return;
     }
-
-    for (int i = indice; i < s->quantidade - 1; i++) {
-        s->itens[i] = s->itens[i + 1];
-    }
-    s->quantidade--;
 
     printf("\nResistor deletado com sucesso!\n");
     printf("Os valores restantes sao: ");
@@ -266,7 +315,10 @@ int main(void) {
     Sistema sistema;
     int opcao = 0;
 
-    inicializar(&sistema);
+    if (!sistema_criar(&sistema)) {
+        printf("ERRO: Nao foi possivel alocar memoria para o sistema.\n");
+        return 1;
+    }
 
     do {
         mostrar_menu();
@@ -290,5 +342,6 @@ int main(void) {
         }
     } while (opcao != 5);
 
+    sistema_destruir(&sistema);
     return 0;
 }
