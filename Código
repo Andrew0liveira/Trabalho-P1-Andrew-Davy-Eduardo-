@@ -12,7 +12,6 @@ typedef struct {
     int quantidade;
 } Sistema;
 
-/* ---------- Entrada segura ---------- */
 
 static void limpar_buffer(void) {
     int c;
@@ -35,7 +34,6 @@ static int ler_float(float *destino) {
     return 1;
 }
 
-/* ---------- Funcoes do sistema ---------- */
 
 static void inicializar(Sistema *s) {
     s->quantidade = 0;
@@ -72,7 +70,7 @@ static int buscar_posicao(const Sistema *s, float valor) {
     return -1;
 }
 
-/* Calcula as duas primeiras faixas e o multiplicador (valor em kΩ). */
+
 static void calcular_cores(const Resistor *r, int *cor1, int *cor2, int *mult) {
     int ohms = (int)(r->valor * 1000.0f + 0.5f);
 
@@ -93,7 +91,6 @@ static void calcular_cores(const Resistor *r, int *cor1, int *cor2, int *mult) {
     }
 }
 
-/* Imprime o nome da cor correspondente ao digito (0 a 9). */
 static void imprimir_cor(int cor_atual) {
     if (cor_atual == 0) printf("Preto");
     else if (cor_atual == 1) printf("Marrom");
